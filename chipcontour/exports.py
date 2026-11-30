@@ -42,12 +42,14 @@ def proof(image, card, result):
     return png(output)
 
 
-def package(card, original, image, result):
+def package(card, original, image, result, carriage=None):
     memory = BytesIO()
     with ZipFile(memory, "w", ZIP_DEFLATED) as stream:
         stream.writestr("fragment.png", original)
-        stream.writestr("reading.json", json.dumps({"card": card, "reading": result["reading"]},
-                                                 ensure_ascii=False, indent=2))
+        payload = {"card": card, "reading": result["reading"]}
+        if carriage is not None:
+            payload.update(carriage)
+        stream.writestr("reading.json", json.dumps(payload, ensure_ascii=False, indent=2))
         stream.writestr("chip-profile.csv", trace_table(result))
         stream.writestr("chip-proof.png", proof(image, card, result))
     return memory.getvalue()

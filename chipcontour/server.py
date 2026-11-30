@@ -9,7 +9,7 @@ from flask import Blueprint, jsonify, render_template, request, send_file, url_f
 from image_lab import create_app as preparation_app
 from image_lab.validation import Invalid, integer, object_value
 
-from . import exports, contour
+from . import bracket, exports, contour
 from .store import Cards
 
 
@@ -65,8 +65,14 @@ def create_app(directory=None):
 
     @api.get("/cards/<key>/measurement")
     def measurement_json(key):
-        card, _, result = measurement(key)
-        return jsonify(revision=card["revision"], **result)
+        card, image, result = measurement(key)
+        return jsonify(revision=card["revision"], **result,
+                       **bracket.view(card, result["outline"]))
+
+    @api.post("/cards/<key>/bracket")
+    def carriage(key):
+        value = object_value(request.get_json(silent=True), "托架单")
+        return jsonify(cards.settle_bracket(key, value))
 
     @api.get("/cards/<key>/probe")
     def probe(key):
@@ -88,7 +94,8 @@ def create_app(directory=None):
     @api.get("/cards/<key>/export/observation.zip")
     def bundle(key):
         card, image, result = measurement(key)
-        package = exports.package(card, cards.photo(key).read_bytes(), image, result)
+        package = exports.package(card, cards.photo(key).read_bytes(), image, result,
+                                  bracket.view(card, result["outline"]))
         return download(package, "application/zip", f"chipcontour-r{card['revision']}.zip")
 
     @api.post("/cards/<key>/prepare")

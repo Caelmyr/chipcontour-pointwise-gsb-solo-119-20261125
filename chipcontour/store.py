@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from image_lab.validation import Conflict, Invalid, identifier, integer, object_value, text
 
-from . import contour
+from . import bracket, contour
 
 
 class Cards:
@@ -27,6 +27,60 @@ class Cards:
             card = json.loads((self.folder(key) / "card.json").read_text())
             if revision is not None and integer(revision, "工作版本", 1) != card["revision"]:
                 raise Conflict("断片卡已经改动，请重新打开")
+            return card
+
+    def settle_bracket(self, key, value):
+        """Sign a carriage, or select and verify the independent return card."""
+        with self.lock:
+            card = self.read(key, integer(value.get("revision"), "工作版本", 1))
+            stored = card.get("bracket") or {"specs": bracket.specs(None, (card["width"], card["height"])), "ticket": None}
+            if value.get("action") == "sign":
+                stored["specs"] = bracket.specs(value.get("specs", stored["specs"]),
+                                                (card["width"], card["height"]))
+                outline = contour.source_outline(contour.pixels(self.photo(key)), card["settings"])
+                analysis = bracket.analyse(outline, card["settings"], stored["specs"])
+                outcome = bracket.choose(analysis)
+                if outcome["bracket"] is None:
+                    raise Invalid(outcome["message"])
+                stored["ticket"] = bracket.ticket_for(card["settings"], analysis, outcome["bracket"])
+                stored["message"] = outcome["message"]
+            elif value.get("action") == "return":
+                ticket = stored.get("ticket")
+                if not ticket:
+                    raise Invalid("请先签发托架单")
+                returned = self.read(identifier(value.get("card")))
+                if returned["id"] == card["id"]:
+                    raise Invalid("原片不能验自己，请选独立回件")
+                bracket.select_return(ticket, returned)
+            elif value.get("action") == "verify":
+                ticket = stored.get("ticket")
+                if not ticket:
+                    raise Invalid("请先签发托架单")
+                chosen = value.get("card")
+                changed = False
+                if chosen:
+                    returned = self.read(identifier(chosen))
+                    if returned["id"] == card["id"]:
+                        raise Invalid("原片不能验自己，请选独立回件")
+                    if not ticket.get("return") or ticket["return"]["card"] != returned["id"]:
+                        bracket.select_return(ticket, returned, pending=False)
+                        changed = True
+                if not ticket.get("return"):
+                    ticket["verification"] = bracket.pending_record(ticket, "缺少本次回件")
+                elif not changed:
+                    try:
+                        returned = self.read(ticket["return"]["card"])
+                    except Invalid:
+                        ticket["verification"] = bracket.pending_record(ticket, "缺少本次回件")
+                    else:
+                        outline = contour.source_outline(contour.pixels(self.photo(returned["id"])),
+                                                         returned["settings"])
+                        ticket["verification"] = bracket.verify(ticket, returned, outline)
+            else:
+                raise Invalid("未知托架操作")
+            card["bracket"] = stored
+            card["revision"] = card["revision"] + 1
+            self.commit(self.folder(key), card)
             return card
 
     @staticmethod
@@ -55,7 +109,8 @@ class Cards:
             folder.mkdir()
             (folder / "capture.png").write_bytes(data)
             card = {"id": key, "revision": 1, "name": name, "photo_name": title, "synthetic": synthetic,
-                    "width": size[0], "height": size[1], "settings": config}
+                    "width": size[0], "height": size[1], "settings": config,
+                    "bracket": {"specs": bracket.specs(None, size), "ticket": None}}
             self.commit(folder, card)
             return card
 

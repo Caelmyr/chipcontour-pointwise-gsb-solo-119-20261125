@@ -90,3 +90,22 @@ dialog .top-actions { justify-content: end; }
 .primary:hover { color: #fffdf2; }
 
 .settings select { width: 100%; padding:5px 4px; font-size:12px; min-height:33px; }
+.carriage-options { display: grid; gap: 8px; margin: 0 15px 12px; }
+.carriage-option { border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; font-size: 12px; color: var(--muted); }
+.carriage-option.chosen { border-color: var(--accent); background: #e4eee3; color: #293c33; }
+.carriage-option b { display: block; margin-bottom: 3px; color: var(--green); }
+.carriage-option em { display: block; margin-top: 3px; color: #9a5d52; font-style: normal; }
+.carriage-form { margin: 0 15px 12px; }
+.carriage-form button { width: 100%; }
+.carriage-note { margin: 0 15px 12px; font-size: 12px; color: var(--muted); }
+.ticket { margin: 0 15px 14px; border-top: 1px solid var(--line); padding-top: 11px; font-size: 12px; }
+.ticket dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0 0 11px; }
+.ticket dt { color: var(--muted); }
+.ticket dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ticket dl div { display: contents; }
+.ticket .return { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.ticket .return label { flex: 1 1 150px; display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.ticket .return select { min-height: 33px; }
+.ticket #verification { margin-top: 9px; color: var(--green); }
+.ticket #verification.pending { color: #8a6a33; }
+.ticket #verification.rejected { color: #9a4a45; }

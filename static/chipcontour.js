@@ -1,8 +1,9 @@
 "use strict";
 
 const get = (id) => document.getElementById(id);
-const state = {card: null, result: null, photo: null, probe: null, mode: "probe", chart: "profile", busy: false};
+const state = {card: null, result: null, photo: null, probe: null, mode: "probe", chart: "profile", busy: false, cards: []};
 const settings = [...document.querySelectorAll("[data-setting]")];
+const MILLIMETRES = (value) => value === null || value === undefined ? "—" : value.toFixed(2) + " mm";
 
 async function api(path, options) {
   const response = await fetch("/chipcontour" + path, options);
@@ -42,10 +43,103 @@ async function action(work, target = "notice") {
 
 async function library() {
   const {cards} = await api("/cards");
+  state.cards = cards;
   const select = get("library");
   select.replaceChildren(new Option("选取已存卡片", ""));
   for (const card of cards) select.append(new Option(card.name, card.id));
   select.value = state.card?.id || "";
+  if (state.card) paintReturn();
+}
+
+function footLabel(foot, index) {
+  return "脚" + index + " (" + foot.row + ", " + foot.protrusion_mm.toFixed(1) + ")";
+}
+
+function paintCarriage() {
+  const {result} = state;
+  if (!result) return;
+  const {analysis, choice, ticket} = result;
+  const box = get("carriage-options");
+  box.replaceChildren();
+  for (const name of Object.keys(analysis)) {
+    const row = analysis[name];
+    const option = document.createElement("div");
+    option.className = "carriage-option" + (choice.bracket === name ? " chosen" : "");
+    const head = document.createElement("b");
+    head.textContent = (choice.bracket === name ? "→ " : "") + name + " 档" +
+      (choice.bracket === name ? " · 采用" : (row.usable ? " · 可用" : " · 不可用"));
+    const detail = document.createElement("span");
+    detail.textContent = row.feet.map((foot, index) => footLabel(foot, index + 1)).join(" / ") +
+      " · 跨度 " + MILLIMETRES(row.span_mm) +
+      " · 余隙 " + MILLIMETRES(row.clearance_mm) +
+      " · 锁停行程 " + MILLIMETRES(row.travel_mm);
+    option.append(head, detail);
+    if (row.reasons.length) {
+      const reason = document.createElement("em");
+      reason.textContent = row.reasons.join("；");
+      option.append(reason);
+    }
+    box.append(option);
+  }
+  get("carriage-state").textContent = choice.message;
+  get("carriage-form").querySelector("button").textContent = ticket ? "重签（改选先存待核）" : "签一副";
+  paintTicket(ticket);
+}
+
+function paintTicket(ticket) {
+  const panel = get("ticket");
+  panel.hidden = !ticket;
+  if (!ticket) return;
+  const values = get("ticket-values");
+  values.replaceChildren();
+  const rows = [
+    ["采用档", ticket.bracket],
+    ["两脚跨度", MILLIMETRES(ticket.span_mm)],
+    ["锁停余隙", MILLIMETRES(ticket.clearance_mm)],
+    ["锁停行程", MILLIMETRES(ticket.travel_mm)],
+    ["原截线 Y", String(ticket.focus)],
+    ...ticket.feet.map((foot, index) => [
+      footLabel(foot, index + 1),
+      "实读 " + MILLIMETRES(foot.reading_mm) + " · 锁停 " + MILLIMETRES(foot.travel_mm),
+    ]),
+  ];
+  for (const [label, value] of rows) {
+    const group = document.createElement("div");
+    const term = document.createElement("dt");
+    const detail = document.createElement("dd");
+    term.textContent = label;
+    detail.textContent = value;
+    group.append(term, detail);
+    values.append(group);
+  }
+  const check = ticket.verification;
+  const message = get("verification");
+  message.className = check.status;
+  message.textContent = "首件 " + check.status_label + " · 原行 " + check.row +
+    " · 回件实读 " + MILLIMETRES(check.reading_mm) +
+    " · 本单锁停 " + MILLIMETRES(check.travel_mm) +
+    " · 绝对差 " + MILLIMETRES(check.difference_mm) +
+    " · 允许 " + check.tolerance_mm.toFixed(1) + " mm · " + check.note;
+}
+
+function paintReturn() {
+  const select = get("return-card");
+  const ticket = state.result?.ticket;
+  const chosen = ticket?.return?.card || "";
+  const options = state.cards.filter((card) => card.id !== state.card.id);
+  select.replaceChildren(new Option("选取独立回件", ""));
+  for (const card of options) select.append(new Option(card.name, card.id));
+  select.value = options.some((card) => card.id === chosen) ? chosen : "";
+}
+
+async function carriage(work) {
+  await action(async () => {
+    const card = await api(route("/bracket"), {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(work),
+    });
+    await open(card);
+    await library();
+  });
 }
 
 function paintSource() {
@@ -173,6 +267,8 @@ function show() {
   }
   paintSource();
   paintChart();
+  paintCarriage();
+  paintReturn();
 }
 
 async function open(card) {
@@ -252,6 +348,17 @@ get("calibration").addEventListener("submit", (event) => {
     await open(card);
     await library();
   });
+});
+get("carriage-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  carriage({action: "sign", revision: state.card.revision});
+});
+get("return-card").addEventListener("change", () => {
+  get("confirm-first").disabled = !get("return-card").value;
+});
+get("confirm-first").addEventListener("click", () => {
+  if (!state.result?.ticket) return;
+  carriage({action: "verify", revision: state.card.revision, card: get("return-card").value});
 });
 get("prepare").addEventListener("click", () => action(async () => {
   const {url} = await api(route("/prepare") + savedQuery(), {method: "POST"});

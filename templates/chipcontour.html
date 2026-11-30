@@ -68,6 +68,22 @@
         <div class="edge"><strong id="edge-value">—</strong><span id="edge-unit"></span></div>
         <p id="selected-level"></p>
       </section>
+      <section class="panel carriage">
+        <div class="panel-head"><div><h2>运输托架单</h2><span id="carriage-state">按本卡断边走势选双脚滑架</span></div></div>
+        <div id="carriage-options" class="carriage-options"></div>
+        <form id="carriage-form" class="carriage-form">
+          <button id="sign" class="primary" type="submit">签一副</button>
+        </form>
+        <div id="ticket" class="ticket" hidden>
+          <dl id="ticket-values"></dl>
+          <div class="return">
+            <label>独立回件<select id="return-card"></select></label>
+            <button id="confirm-first" type="button">确认首件</button>
+          </div>
+          <p id="verification"></p>
+          <p class="carriage-note">首件锁住后改选回件会先存为待核；刷新重开仍须确认。</p>
+        </div>
+      </section>
       <form id="calibration" class="panel settings">
         <div class="panel-head"><div><h2>测量框和标尺</h2><span>坐标使用原片像素，X 向右，Y 向下</span></div></div>
         <label class="wide">卡片名称<input id="name" maxlength="80" required></label>
